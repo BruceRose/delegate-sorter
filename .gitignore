@@ -1,0 +1,6 @@
+# Never commit delegate data or key files
+*.xlsx
+*.xlsm
+*.xls
+*.csv
+*.udnkey

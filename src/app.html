@@ -1,0 +1,693 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Network lockdown: this page may not fetch, post or load anything from anywhere. Delegate data stays on this computer. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Delegate Sorter</title>
+<style>
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --text: #1b1f24; --muted: #5b6573; --line: #dde2e8;
+  --accent: #2456c7; --accent-text: #ffffff; --ok: #1d7a46; --ok-bg: #e7f5ec;
+  --warn: #8a5a00; --warn-bg: #fff4dc; --bad: #b3261e; --bad-bg: #fdecea; --chip: #eef1f5;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14171b; --panel: #1d2127; --text: #e7eaee; --muted: #9aa4b1; --line: #313740;
+    --accent: #6d97ff; --accent-text: #0d1117; --ok: #6fd39b; --ok-bg: #173325;
+    --warn: #f0c060; --warn-bg: #3a2f14; --bad: #ff8a80; --bad-bg: #3d1d1b; --chip: #2a3038;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header { padding: 20px 24px 0; max-width: 1100px; margin: 0 auto; }
+header h1 { margin: 0; font-size: 22px; }
+header p { margin: 4px 0 0; color: var(--muted); }
+.lock { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; padding: 4px 10px; border-radius: 99px; background: var(--ok-bg); color: var(--ok); font-size: 13px; }
+main { max-width: 1100px; margin: 0 auto; padding: 16px 24px 48px; }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 16px; }
+.tabs button { background: none; border: 0; border-bottom: 3px solid transparent; padding: 10px 14px; font: inherit; color: var(--muted); cursor: pointer; }
+.tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+section.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; margin-bottom: 14px; }
+section.panel h2 { margin: 0 0 4px; font-size: 16px; }
+section.panel > p.hint { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
+.drop { display: block; border: 2px dashed var(--line); border-radius: 10px; padding: 22px; text-align: center; color: var(--muted); cursor: pointer; transition: border-color .15s, background .15s; }
+.drop:hover, .drop.over { border-color: var(--accent); background: var(--chip); }
+.drop strong { color: var(--text); }
+.drop input { display: none; }
+.filename { margin-top: 8px; font-size: 14px; }
+label.field { display: block; margin: 10px 0; font-size: 14px; }
+label.field span { display: block; color: var(--muted); margin-bottom: 4px; }
+input[type=text], input[type=password], input[type=number], select {
+  font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; width: 100%; max-width: 320px;
+}
+.row { display: flex; flex-wrap: wrap; gap: 16px; }
+.row > * { flex: 1 1 220px; }
+.cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px; margin-top: 6px; }
+.cols label { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; font-size: 14px; cursor: pointer; }
+.cols label.on { border-color: var(--bad); background: var(--bad-bg); }
+.cols .letter { font-family: ui-monospace, Consolas, monospace; color: var(--muted); min-width: 1.8em; }
+button.primary, button.secondary { font: inherit; border-radius: 7px; padding: 9px 16px; cursor: pointer; border: 1px solid transparent; }
+button.primary { background: var(--accent); color: var(--accent-text); font-weight: 600; }
+button.secondary { background: var(--chip); color: var(--text); border-color: var(--line); }
+button:disabled { opacity: .45; cursor: not-allowed; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; align-items: center; }
+.msg { padding: 10px 12px; border-radius: 7px; margin: 10px 0 0; font-size: 14px; }
+.msg.ok { background: var(--ok-bg); color: var(--ok); }
+.msg.warn { background: var(--warn-bg); color: var(--warn); }
+.msg.bad { background: var(--bad-bg); color: var(--bad); }
+.msg ul { margin: 6px 0 0; padding-left: 20px; }
+.stats { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0; }
+.stat { background: var(--chip); border-radius: 8px; padding: 8px 14px; min-width: 120px; }
+.stat b { display: block; font-size: 20px; }
+.stat small { color: var(--muted); }
+.tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; margin-top: 10px; max-height: 320px; }
+table { border-collapse: collapse; font-size: 13px; width: max-content; min-width: 100%; }
+th, td { border-bottom: 1px solid var(--line); padding: 5px 9px; text-align: left; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+th { background: var(--chip); position: sticky; top: 0; }
+td.udn, th.udn { font-family: ui-monospace, Consolas, monospace; background: var(--ok-bg); }
+td.restored, th.restored { background: var(--warn-bg); }
+.hidden { display: none !important; }
+details { margin-top: 10px; font-size: 14px; }
+footer { color: var(--muted); font-size: 13px; text-align: center; padding-bottom: 30px; }
+@media (max-width: 600px) { header, main { padding-left: 16px; padding-right: 16px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Delegate Sorter</h1>
+  <p>Swap delegate names for Unique Delegate Numbers (UDNs) so the team can sort safely, then put the names back.</p>
+  <div class="lock" title="A Content Security Policy blocks all network requests from this page.">&#128274; Works offline. Nothing you load here leaves this computer.</div>
+</header>
+
+<main>
+  <div class="tabs" role="tablist">
+    <button role="tab" id="tab-a" aria-selected="true" data-panel="step-a">1. Anonymise</button>
+    <button role="tab" id="tab-b" aria-selected="false" data-panel="step-b">2. Re-identify</button>
+  </div>
+
+  <!-- ===================== STEP 1 ===================== -->
+  <div id="step-a">
+    <section class="panel">
+      <h2>Load the original delegate list</h2>
+      <p class="hint">Excel (.xlsx, .xls) or CSV.</p>
+      <label class="drop" id="drop-a">
+        <input type="file" id="file-a" accept=".xlsx,.xlsm,.xls,.csv">
+        <strong>Choose a file</strong> or drop it here
+        <div class="filename" id="file-a-name"></div>
+      </label>
+    </section>
+
+    <section class="panel hidden" id="a-config">
+      <h2>Choose what to strip</h2>
+      <p class="hint">Ticked columns are removed from the team's file and kept only in the encrypted key. Columns A, B and C are ticked by default.</p>
+      <div class="row">
+        <label class="field" id="a-sheet-wrap"><span>Sheet</span><select id="a-sheet"></select></label>
+        <label class="field"><span>Header row</span><input type="number" id="a-header" min="1" value="1"></label>
+        <label class="field"><span>UDN prefix (letters and numbers)</span><input type="text" id="a-prefix" value="DEL" maxlength="8"></label>
+      </div>
+      <div class="cols" id="a-cols"></div>
+      <div id="a-pii-warn"></div>
+    </section>
+
+    <section class="panel hidden" id="a-pass">
+      <h2>Protect the key file</h2>
+      <p class="hint">The key file links each UDN to the stripped details. It is encrypted with this password (AES-256). You will need both to put the names back, so keep them somewhere safe and never send the key with the anonymised file.</p>
+      <div class="row">
+        <label class="field"><span>Password (at least 8 characters)</span><input type="password" id="a-pw1" autocomplete="new-password"></label>
+        <label class="field"><span>Confirm password</span><input type="password" id="a-pw2" autocomplete="new-password"></label>
+      </div>
+      <div class="actions">
+        <button class="primary" id="a-run" disabled>Create anonymised file and key</button>
+      </div>
+      <div id="a-run-msg"></div>
+    </section>
+
+    <section class="panel hidden" id="a-result">
+      <h2>Ready to download</h2>
+      <div class="stats" id="a-stats"></div>
+      <div class="actions">
+        <button class="primary" id="a-dl-key">1. Download encrypted key</button>
+        <button class="primary" id="a-dl-anon" disabled>2. Download anonymised file for the team</button>
+      </div>
+      <div class="msg warn">Store the key file in a secure location only you (or the data owner) can reach. The anonymised file contains no names and is the only file the team needs.</div>
+      <details open><summary>Preview of the anonymised file (first 15 rows)</summary><div class="tablewrap" id="a-preview"></div></details>
+    </section>
+  </div>
+
+  <!-- ===================== STEP 2 ===================== -->
+  <div id="step-b" class="hidden">
+    <section class="panel">
+      <h2>Unlock the key file</h2>
+      <p class="hint">The .udnkey file created in step 1.</p>
+      <label class="drop" id="drop-key">
+        <input type="file" id="file-key" accept=".udnkey,.json">
+        <strong>Choose key file</strong> or drop it here
+        <div class="filename" id="file-key-name"></div>
+      </label>
+      <div class="row" style="margin-top:8px">
+        <label class="field"><span>Password</span><input type="password" id="b-pw" autocomplete="current-password"></label>
+      </div>
+      <div class="actions"><button class="primary" id="b-unlock" disabled>Unlock</button></div>
+      <div id="b-key-msg"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Load the team's sorted file</h2>
+      <p class="hint">Rows can be reordered, filtered, split across sheets or given extra columns. Every sheet is checked for a UDN column.</p>
+      <label class="drop" id="drop-b">
+        <input type="file" id="file-b" accept=".xlsx,.xlsm,.xls,.csv">
+        <strong>Choose sorted file</strong> or drop it here
+        <div class="filename" id="file-b-name"></div>
+      </label>
+      <label class="field" style="margin-top:12px"><input type="checkbox" id="b-keep-udn"> Keep the UDN column in the final file</label>
+      <label class="field"><input type="checkbox" id="b-report-sheet"> Add a "Match report" sheet to the final file</label>
+      <div class="actions"><button class="primary" id="b-run" disabled>Match and build final file</button></div>
+    </section>
+
+    <section class="panel hidden" id="b-result">
+      <h2>Match report</h2>
+      <div class="stats" id="b-stats"></div>
+      <div id="b-msgs"></div>
+      <div class="actions"><button class="primary" id="b-dl">Download final sorted file</button></div>
+      <details open><summary>Preview of the final file (first 15 rows of the first sheet)</summary><div class="tablewrap" id="b-preview"></div></details>
+    </section>
+  </div>
+
+  <div class="actions" style="justify-content:flex-end">
+    <button class="secondary" id="clear-all" title="Forget every file, key and password loaded in this tab">Clear everything</button>
+  </div>
+</main>
+<footer>Delegate Sorter runs entirely in your browser. Closing the tab erases everything it held.</footer>
+
+<script>
+/*__SHEETJS__*/
+</script>
+<script>
+"use strict";
+(function () {
+  // ------------------------------------------------------------------
+  // Core logic (pure functions, no DOM). Exposed on window.DS for testing.
+  // ------------------------------------------------------------------
+  const UDN_HEADER = "Unique Delegate Number";
+  const KEY_FORMAT = "delegate-sorter-key";
+  const ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"; // 32 symbols, no 0/O/1/I
+  const PBKDF2_ITER = 310000;
+  const UDN_SHAPE = /^[A-Z0-9]{1,8}-[A-Z0-9]{6}$/;
+
+  const isBlank = v => v === null || v === undefined || (typeof v === "string" && v.trim() === "");
+  const colLetter = i => { let s = ""; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+  const normUdn = v => (v === null || v === undefined) ? "" : String(v).trim().toUpperCase();
+
+  function readWorkbook(arrayBuffer) {
+    return XLSX.read(new Uint8Array(arrayBuffer), { type: "array", cellDates: true, dense: false });
+  }
+  function sheetToAoa(ws) {
+    if (!ws || !ws["!ref"]) return [];
+    return XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null, blankrows: true });
+  }
+  function aoaWidth(aoa) { return aoa.reduce((m, r) => Math.max(m, r.length), 0); }
+
+  function randomCode(len) {
+    const bytes = new Uint8Array(len);
+    crypto.getRandomValues(bytes);
+    let s = "";
+    for (const b of bytes) s += ALPHABET[b & 31];
+    return s;
+  }
+  function makeUdnFactory(prefix) {
+    const used = new Set();
+    return () => {
+      let u;
+      do { u = prefix + "-" + randomCode(6); } while (used.has(u));
+      used.add(u);
+      return u;
+    };
+  }
+  function cleanPrefix(p) { return (String(p || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8)) || "DEL"; }
+
+  // Looks for things that resemble personal data in the columns that will stay in the team file.
+  function scanForPii(aoa, headerRow, keepCols) {
+    const email = /[^\s@]+@[^\s@]+\.[^\s@]+/;
+    const phone = /(\+?\d[\d ()-]{8,}\d)/;
+    const hits = [];
+    for (const c of keepCols) {
+      let e = 0, p = 0;
+      for (let r = headerRow + 1; r < aoa.length; r++) {
+        const v = aoa[r][c];
+        if (typeof v !== "string") continue;
+        if (email.test(v)) e++;
+        else if (phone.test(v) && v.replace(/\D/g, "").length >= 9) p++;
+      }
+      if (e || p) hits.push({ col: c, emails: e, phones: p });
+    }
+    return hits;
+  }
+
+  /**
+   * Strip the chosen columns and put a UDN in column A.
+   * @returns {anonAoa, records:{udn: values[]}, order:[udn], removedHeaders, keptHeaders, stats}
+   */
+  function anonymise(aoa, opts) {
+    const headerRow = opts.headerRow || 0;
+    const remove = [...new Set(opts.removeCols)].sort((a, b) => a - b);
+    const removeSet = new Set(remove);
+    const width = aoaWidth(aoa);
+    const keep = [];
+    for (let c = 0; c < width; c++) if (!removeSet.has(c)) keep.push(c);
+    const nextUdn = makeUdnFactory(cleanPrefix(opts.prefix));
+    const header = aoa[headerRow] || [];
+    const removedHeaders = remove.map(c => isBlank(header[c]) ? "Column " + colLetter(c) : String(header[c]));
+    const keptHeaders = keep.map(c => header[c] ?? null);
+
+    const anonAoa = [];
+    const records = {};
+    const order = [];
+    let blankRows = 0;
+    for (let r = 0; r < aoa.length; r++) {
+      const row = aoa[r] || [];
+      if (r < headerRow) { anonAoa.push([null, ...keep.map(c => row[c] ?? null)]); continue; }
+      if (r === headerRow) { anonAoa.push([UDN_HEADER, ...keptHeaders]); continue; }
+      if (row.every(isBlank)) { anonAoa.push([]); blankRows++; continue; }
+      const udn = nextUdn();
+      records[udn] = remove.map(c => row[c] ?? null);
+      order.push(udn);
+      anonAoa.push([udn, ...keep.map(c => row[c] ?? null)]);
+    }
+    return { anonAoa, records, order, removedHeaders, keptHeaders, stats: { delegates: order.length, blankRows, removed: remove.length, kept: keep.length } };
+  }
+
+  // Finds the UDN column in a sheet: first by header text, then by the column holding the most known UDNs.
+  function findUdnColumn(aoa, records, udnHeader) {
+    const want = (udnHeader || UDN_HEADER).trim().toLowerCase();
+    const scanRows = Math.min(aoa.length, 30);
+    for (let r = 0; r < scanRows; r++) {
+      const row = aoa[r] || [];
+      for (let c = 0; c < row.length; c++) {
+        if (typeof row[c] === "string" && row[c].trim().toLowerCase() === want) return { col: c, headerRow: r, how: "header" };
+      }
+    }
+    const counts = {};
+    for (const row of aoa) (row || []).forEach((v, c) => { if (records[normUdn(v)]) counts[c] = (counts[c] || 0) + 1; });
+    let best = -1, bestN = 0;
+    for (const c in counts) if (counts[c] > bestN) { best = +c; bestN = counts[c]; }
+    if (best < 0) return null;
+    const firstHit = aoa.findIndex(row => row && records[normUdn(row[best])]);
+    return { col: best, headerRow: firstHit - 1, how: "values" };
+  }
+
+  /**
+   * Put the stripped details back, keeping the team's row order, sheets and extra columns.
+   */
+  function reidentify(wb, key, opts) {
+    opts = opts || {};
+    const keepUdn = !!opts.keepUdn;
+    const records = key.records;
+    const nRestore = key.removedHeaders.length;
+    const outWb = XLSX.utils.book_new();
+    const sheets = [];
+    const seen = new Map(); // udn -> [{sheet,row}]
+    const flag = "UNKNOWN UDN";
+
+    for (const name of wb.SheetNames) {
+      const aoa = sheetToAoa(wb.Sheets[name]);
+      const found = aoa.length ? findUdnColumn(aoa, records, key.udnHeader) : null;
+      const rep = { sheet: name, found: !!found, column: found ? colLetter(found.col) : null, matched: 0, unknown: [], blank: 0, dupes: [] };
+      if (!found) {
+        XLSX.utils.book_append_sheet(outWb, cloneSheet(wb.Sheets[name]), name);
+        sheets.push(rep);
+        continue;
+      }
+      const c = found.col;
+      const out = [];
+      const inSheet = new Map();
+      for (let r = 0; r < aoa.length; r++) {
+        const row = (aoa[r] || []).slice();
+        while (row.length < c) row.push(null);
+        const before = row.slice(0, c), after = row.slice(c + 1), cell = row[c] ?? null;
+        let ins;
+        if (r < found.headerRow) {
+          ins = new Array(nRestore).fill(null);
+          if (!keepUdn) ins[0] = cell; // keep titles etc. that sat in the UDN column
+        } else if (r === found.headerRow) {
+          ins = key.removedHeaders.slice();
+        } else {
+          const u = normUdn(cell);
+          if (records[u]) {
+            ins = records[u].slice();
+            rep.matched++;
+            if (inSheet.has(u)) rep.dupes.push({ udn: u, rows: [inSheet.get(u), r + 1] }); else inSheet.set(u, r + 1);
+            if (!seen.has(u)) seen.set(u, []);
+            seen.get(u).push({ sheet: name, row: r + 1 });
+          } else if (isBlank(cell) || !UDN_SHAPE.test(u)) {
+            // Rows the team added themselves (headings, subtotals, notes): keep as they are.
+            ins = new Array(nRestore).fill(null);
+            if (!keepUdn) ins[0] = cell;
+            if (!row.every(isBlank)) rep.blank++;
+          } else {
+            ins = new Array(nRestore).fill(null);
+            ins[0] = keepUdn ? flag : flag + ": " + String(cell);
+            rep.unknown.push({ row: r + 1, value: String(cell) });
+          }
+        }
+        const restoredRow = keepUdn ? [...before, ...ins, cell, ...after] : [...before, ...ins, ...after];
+        if (r === found.headerRow && keepUdn) restoredRow[c + nRestore] = cell ?? UDN_HEADER;
+        out.push(restoredRow);
+      }
+      const ws = XLSX.utils.aoa_to_sheet(out);
+      ws["!cols"] = colWidths(out);
+      if (found.headerRow >= 0) ws["!autofilter"] = { ref: XLSX.utils.encode_range({ s: { r: found.headerRow, c: 0 }, e: { r: out.length - 1, c: Math.max(0, aoaWidth(out) - 1) } }) };
+      XLSX.utils.book_append_sheet(outWb, ws, name);
+      rep.preview = out;
+      rep.restoredCols = { from: c, count: nRestore };
+      sheets.push(rep);
+    }
+
+    const missing = key.order.filter(u => !seen.has(u));
+    const matchedTotal = sheets.reduce((n, s) => n + s.matched, 0);
+    const report = { sheets, missing, matchedDelegates: seen.size, matchedRows: matchedTotal, totalDelegates: key.order.length };
+
+    if (opts.reportSheet) {
+      const rows = [["Match report", new Date()], [], ["Sheet", "UDN column", "Rows matched", "Unknown UDNs", "Rows with blank UDN", "Duplicate rows"]];
+      for (const s of sheets) rows.push([s.sheet, s.column || "not found", s.matched, s.unknown.length, s.blank, s.dupes.length]);
+      rows.push([], ["Delegates in the original list but not in the sorted file: " + missing.length]);
+      if (missing.length) {
+        rows.push([UDN_HEADER, ...key.removedHeaders]);
+        for (const u of missing) rows.push([u, ...records[u]]);
+      }
+      const unknownAll = sheets.flatMap(s => s.unknown.map(x => [s.sheet, x.row, x.value]));
+      if (unknownAll.length) { rows.push([], ["Unknown UDNs"], ["Sheet", "Row", "Value"], ...unknownAll); }
+      const ws = XLSX.utils.aoa_to_sheet(rows);
+      ws["!cols"] = colWidths(rows);
+      XLSX.utils.book_append_sheet(outWb, ws, uniqueSheetName(outWb, "Match report"));
+    }
+    return { outWb, report };
+  }
+
+  function uniqueSheetName(wb, base) { let n = base, i = 2; while (wb.SheetNames.includes(n)) n = base + " " + i++; return n; }
+  function cloneSheet(ws) { return XLSX.utils.aoa_to_sheet(sheetToAoa(ws)); }
+  function colWidths(aoa) {
+    const w = [];
+    for (const row of aoa.slice(0, 500)) (row || []).forEach((v, c) => {
+      const len = v === null || v === undefined ? 0 : (v instanceof Date ? 12 : String(v).length);
+      w[c] = Math.max(w[c] || 8, Math.min(len + 2, 60));
+    });
+    return w.map(wch => ({ wch }));
+  }
+
+  function buildAnonWorkbook(result, batchId, sheetName) {
+    const ws = XLSX.utils.aoa_to_sheet(result.anonAoa);
+    ws["!cols"] = colWidths(result.anonAoa);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, sheetName || "Delegates");
+    wb.Props = { Title: "Anonymised delegate list", Subject: "Delegate Sorter batch " + batchId, Author: "Delegate Sorter", Comments: "Contains Unique Delegate Numbers only. Do not edit or delete the " + UDN_HEADER + " column." };
+    return wb;
+  }
+  function batchFromWorkbook(wb) {
+    const s = wb && wb.Props && wb.Props.Subject;
+    const m = s && /Delegate Sorter batch ([A-Z0-9-]+)/.exec(s);
+    return m ? m[1] : null;
+  }
+
+  // ---------------- Key file encryption (WebCrypto, AES-256-GCM, PBKDF2-SHA256) ----------------
+  const enc = new TextEncoder(), dec = new TextDecoder();
+  function b64(bytes) { let s = ""; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s); }
+  function unb64(str) { const s = atob(str); const out = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i); return out; }
+  async function deriveKey(password, salt, iterations) {
+    const base = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveKey"]);
+    return crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  }
+  const jsonReplacer = function (k, v) { const raw = this[k]; return raw instanceof Date ? { $date: raw.toISOString() } : v; };
+  const jsonReviver = (k, v) => (v && typeof v === "object" && typeof v.$date === "string" && Object.keys(v).length === 1) ? new Date(v.$date) : v;
+
+  async function encryptKeyFile(payload, password) {
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const k = await deriveKey(password, salt, PBKDF2_ITER);
+    const plain = enc.encode(JSON.stringify(payload, jsonReplacer));
+    const cipher = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, k, plain));
+    return {
+      format: KEY_FORMAT, version: 1, batchId: payload.batchId, created: payload.created, delegates: payload.order.length,
+      kdf: { name: "PBKDF2", hash: "SHA-256", iterations: PBKDF2_ITER, salt: b64(salt) },
+      cipher: { name: "AES-GCM", iv: b64(iv) },
+      data: b64(cipher)
+    };
+  }
+  async function decryptKeyFile(file, password) {
+    if (!file || file.format !== KEY_FORMAT) throw new Error("This is not a Delegate Sorter key file.");
+    const k = await deriveKey(password, unb64(file.kdf.salt), file.kdf.iterations);
+    let plain;
+    try { plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(file.cipher.iv) }, k, unb64(file.data)); }
+    catch (e) { throw new Error("Wrong password, or the key file has been changed or damaged."); }
+    return JSON.parse(dec.decode(plain), jsonReviver);
+  }
+  function newBatchId() { return randomCode(8); }
+
+  window.DS = { anonymise, reidentify, readWorkbook, sheetToAoa, buildAnonWorkbook, batchFromWorkbook, encryptKeyFile, decryptKeyFile, newBatchId, findUdnColumn, scanForPii, UDN_HEADER };
+
+  // ------------------------------------------------------------------
+  // UI
+  // ------------------------------------------------------------------
+  const $ = id => document.getElementById(id);
+  let A = {}; // step 1 state
+  let B = {}; // step 2 state
+
+  function esc(s) { return String(s).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch])); }
+  function fmt(v) { if (v === null || v === undefined) return ""; if (v instanceof Date) return v.toLocaleDateString(); return String(v); }
+  function msg(el, kind, html) { el.innerHTML = html ? '<div class="msg ' + kind + '">' + html + "</div>" : ""; }
+  function stats(el, items) { el.innerHTML = items.map(([n, l]) => '<div class="stat"><b>' + esc(n) + "</b><small>" + esc(l) + "</small></div>").join(""); }
+  function baseName(n) { return String(n || "delegates").replace(/\.[^.]+$/, ""); }
+  function stamp() { const d = new Date(), p = x => String(x).padStart(2, "0"); return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + "-" + p(d.getHours()) + p(d.getMinutes()); }
+
+  function previewTable(el, aoa, classFor) {
+    const rows = aoa.slice(0, 16);
+    const w = Math.min(aoaWidth(rows), 40);
+    let h = "<table>";
+    rows.forEach((row, r) => {
+      h += "<tr>";
+      for (let c = 0; c < w; c++) {
+        const tag = r === 0 ? "th" : "td";
+        const cls = classFor ? classFor(c) : "";
+        h += "<" + tag + (cls ? ' class="' + cls + '"' : "") + ' title="' + esc(fmt(row[c])) + '">' + esc(fmt(row[c])) + "</" + tag + ">";
+      }
+      h += "</tr>";
+    });
+    el.innerHTML = h + "</table>";
+  }
+
+  function readFile(file) {
+    return new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => rej(fr.error); fr.readAsArrayBuffer(file); });
+  }
+  function readText(file) {
+    return new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => rej(fr.error); fr.readAsText(file); });
+  }
+  function downloadBlob(blob, name) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+  function downloadWorkbook(wb, name) {
+    const out = XLSX.write(wb, { bookType: "xlsx", type: "array", compression: true });
+    downloadBlob(new Blob([out], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), name);
+  }
+  function wireDrop(dropId, inputId, onFile) {
+    const drop = $(dropId), input = $(inputId);
+    input.addEventListener("change", () => { if (input.files[0]) onFile(input.files[0]); input.value = ""; });
+    ["dragenter", "dragover"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("over"); }));
+    ["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("over"); }));
+    drop.addEventListener("drop", e => { const f = e.dataTransfer.files[0]; if (f) onFile(f); });
+  }
+
+  // Tabs
+  document.querySelectorAll(".tabs button").forEach(btn => btn.addEventListener("click", () => {
+    document.querySelectorAll(".tabs button").forEach(b => { b.setAttribute("aria-selected", b === btn ? "true" : "false"); $(b.dataset.panel).classList.toggle("hidden", b !== btn); });
+  }));
+
+  // ---------- Step 1 ----------
+  wireDrop("drop-a", "file-a", async file => {
+    A = { fileName: file.name };
+    $("a-result").classList.add("hidden");
+    $("file-a-name").textContent = "Reading " + file.name + "...";
+    try {
+      A.wb = readWorkbook(await readFile(file));
+    } catch (e) {
+      $("file-a-name").textContent = ""; msg($("a-run-msg"), "bad", "Could not read that file: " + esc(e.message)); return;
+    }
+    $("file-a-name").textContent = file.name + " loaded";
+    const sel = $("a-sheet");
+    sel.innerHTML = A.wb.SheetNames.map((n, i) => '<option value="' + i + '">' + esc(n) + "</option>").join("");
+    $("a-sheet-wrap").classList.toggle("hidden", A.wb.SheetNames.length < 2);
+    $("a-header").value = 1;
+    loadSheetA(true);
+    $("a-config").classList.remove("hidden");
+    $("a-pass").classList.remove("hidden");
+    msg($("a-run-msg"), "", "");
+  });
+  $("a-sheet").addEventListener("change", () => loadSheetA(true));
+  $("a-header").addEventListener("change", () => loadSheetA(false));
+
+  function loadSheetA(resetSelection) {
+    A.sheetName = A.wb.SheetNames[+$("a-sheet").value || 0];
+    A.aoa = sheetToAoa(A.wb.Sheets[A.sheetName]);
+    const hr = Math.max(0, (parseInt($("a-header").value, 10) || 1) - 1);
+    A.headerRow = hr;
+    const header = A.aoa[hr] || [];
+    const width = aoaWidth(A.aoa);
+    if (resetSelection || !A.remove) A.remove = new Set([0, 1, 2].filter(c => c < width));
+    const box = $("a-cols");
+    box.innerHTML = "";
+    for (let c = 0; c < width; c++) {
+      const lab = document.createElement("label");
+      lab.className = A.remove.has(c) ? "on" : "";
+      lab.innerHTML = '<input type="checkbox"' + (A.remove.has(c) ? " checked" : "") + '><span class="letter">' + colLetter(c) + "</span><span>" + esc(isBlank(header[c]) ? "(no header)" : header[c]) + "</span>";
+      lab.querySelector("input").addEventListener("change", e => { e.target.checked ? A.remove.add(c) : A.remove.delete(c); lab.className = e.target.checked ? "on" : ""; checkPii(); validateA(); });
+      box.appendChild(lab);
+    }
+    checkPii();
+    validateA();
+  }
+  function checkPii() {
+    const width = aoaWidth(A.aoa), header = A.aoa[A.headerRow] || [];
+    const keep = []; for (let c = 0; c < width; c++) if (!A.remove.has(c)) keep.push(c);
+    const hits = scanForPii(A.aoa, A.headerRow, keep);
+    msg($("a-pii-warn"), "warn", hits.length ? "These columns will stay in the team's file but look like they hold personal contact details. Consider ticking them:<ul>" +
+      hits.map(h => "<li>" + colLetter(h.col) + " (" + esc(header[h.col] ?? "no header") + "): " + [h.emails && h.emails + " email addresses", h.phones && h.phones + " phone numbers"].filter(Boolean).join(", ") + "</li>").join("") + "</ul>" : "");
+  }
+  function validateA() {
+    const ok = A.aoa && A.remove && A.remove.size > 0 && $("a-pw1").value.length >= 8 && $("a-pw1").value === $("a-pw2").value;
+    $("a-run").disabled = !ok;
+    let hint = "";
+    if (A.remove && A.remove.size === 0) hint = "Tick at least one column to strip.";
+    else if ($("a-pw1").value && $("a-pw1").value.length < 8) hint = "Password must be at least 8 characters.";
+    else if ($("a-pw2").value && $("a-pw1").value !== $("a-pw2").value) hint = "Passwords do not match.";
+    msg($("a-run-msg"), "warn", hint);
+  }
+  ["a-pw1", "a-pw2"].forEach(id => $(id).addEventListener("input", validateA));
+
+  $("a-run").addEventListener("click", async () => {
+    $("a-run").disabled = true;
+    msg($("a-run-msg"), "ok", "Working...");
+    try {
+      const res = anonymise(A.aoa, { headerRow: A.headerRow, removeCols: [...A.remove], prefix: $("a-prefix").value });
+      if (!res.order.length) throw new Error("No delegate rows found below the header row.");
+      const batchId = newBatchId();
+      const created = new Date().toISOString();
+      const payload = { batchId, created, sourceFile: A.fileName, sheetName: A.sheetName, udnHeader: UDN_HEADER, removedHeaders: res.removedHeaders, keptHeaders: res.keptHeaders, records: res.records, order: res.order };
+      A.keyFile = await encryptKeyFile(payload, $("a-pw1").value);
+      A.anonWb = buildAnonWorkbook(res, batchId, A.sheetName);
+      A.batchId = batchId;
+      A.keySaved = false;
+      $("a-pw1").value = ""; $("a-pw2").value = "";
+      stats($("a-stats"), [[res.stats.delegates, "delegates given a UDN"], [res.stats.removed, "columns stripped"], [res.stats.kept, "columns kept"], [batchId, "batch ID"]]);
+      previewTable($("a-preview"), res.anonAoa, c => c === 0 ? "udn" : "");
+      $("a-dl-anon").disabled = true;
+      $("a-result").classList.remove("hidden");
+      msg($("a-run-msg"), "ok", "Done. The password has been cleared from the form.");
+    } catch (e) {
+      msg($("a-run-msg"), "bad", esc(e.message));
+      validateA();
+    }
+  });
+  $("a-dl-key").addEventListener("click", () => {
+    const blob = new Blob([JSON.stringify(A.keyFile, null, 1)], { type: "application/json" });
+    downloadBlob(blob, baseName(A.fileName) + "_KEY_" + A.batchId + ".udnkey");
+    $("a-dl-anon").disabled = false;
+  });
+  $("a-dl-anon").addEventListener("click", () => downloadWorkbook(A.anonWb, baseName(A.fileName) + "_ANONYMISED_" + A.batchId + ".xlsx"));
+
+  // ---------- Step 2 ----------
+  wireDrop("drop-key", "file-key", async file => {
+    B.key = null; B.keyFile = null;
+    try {
+      const kf = JSON.parse(await readText(file));
+      if (kf.format !== KEY_FORMAT) throw new Error("not a key");
+      B.keyFile = kf;
+      $("file-key-name").textContent = file.name + " (batch " + kf.batchId + ", " + kf.delegates + " delegates)";
+      msg($("b-key-msg"), "", "");
+    } catch (e) {
+      $("file-key-name").textContent = "";
+      msg($("b-key-msg"), "bad", "That is not a Delegate Sorter key file (.udnkey).");
+    }
+    validateB();
+  });
+  $("b-pw").addEventListener("input", validateB);
+  $("b-pw").addEventListener("keydown", e => { if (e.key === "Enter" && !$("b-unlock").disabled) $("b-unlock").click(); });
+  $("b-unlock").addEventListener("click", async () => {
+    $("b-unlock").disabled = true;
+    try {
+      B.key = await decryptKeyFile(B.keyFile, $("b-pw").value);
+      $("b-pw").value = "";
+      msg($("b-key-msg"), "ok", "Key unlocked: batch " + esc(B.key.batchId) + ", " + B.key.order.length + " delegates, created " + esc(new Date(B.key.created).toLocaleString()) + " from " + esc(B.key.sourceFile) + ".");
+      checkBatch();
+    } catch (e) {
+      msg($("b-key-msg"), "bad", esc(e.message));
+    }
+    validateB();
+  });
+  wireDrop("drop-b", "file-b", async file => {
+    B.sortedName = file.name;
+    $("b-result").classList.add("hidden");
+    try {
+      B.wb = readWorkbook(await readFile(file));
+      $("file-b-name").textContent = file.name + " loaded (" + B.wb.SheetNames.length + " sheet" + (B.wb.SheetNames.length > 1 ? "s" : "") + ")";
+      checkBatch();
+    } catch (e) {
+      B.wb = null;
+      $("file-b-name").textContent = "Could not read " + file.name + ": " + e.message;
+    }
+    validateB();
+  });
+  function checkBatch() {
+    if (!B.key || !B.wb) return;
+    const b = batchFromWorkbook(B.wb);
+    if (b && b !== B.key.batchId) msg($("b-key-msg"), "warn", "The sorted file says it came from batch " + esc(b) + " but this key is for batch " + esc(B.key.batchId) + ". You may have the wrong key.");
+  }
+  function validateB() {
+    $("b-unlock").disabled = !(B.keyFile && $("b-pw").value && !B.key);
+    $("b-run").disabled = !(B.key && B.wb);
+  }
+  $("b-run").addEventListener("click", () => {
+    const { outWb, report } = reidentify(B.wb, B.key, { keepUdn: $("b-keep-udn").checked, reportSheet: $("b-report-sheet").checked });
+    B.outWb = outWb;
+    const unknown = report.sheets.reduce((n, s) => n + s.unknown.length, 0);
+    stats($("b-stats"), [[report.matchedDelegates + " / " + report.totalDelegates, "delegates matched"], [report.matchedRows, "rows re-identified"], [unknown, "unknown UDNs"], [report.missing.length, "delegates not in sorted file"]]);
+    const parts = [];
+    const notFound = report.sheets.filter(s => !s.found).map(s => s.sheet);
+    if (!report.matchedRows) parts.push(["bad", "No UDNs from this key were found in the sorted file. Check you loaded the right key and file."]);
+    else if (!unknown && !report.missing.length) parts.push(["ok", "Every delegate was matched."]);
+    if (notFound.length) parts.push(["warn", "No UDN column found on sheet" + (notFound.length > 1 ? "s " : " ") + notFound.map(esc).join(", ") + ". " + (notFound.length > 1 ? "They were" : "It was") + " copied across unchanged."]);
+    for (const s of report.sheets) {
+      if (s.unknown.length) parts.push(["bad", s.unknown.length + " row(s) on " + esc(s.sheet) + " have a UDN this key does not recognise. They are marked \"UNKNOWN UDN\" in the final file:<ul>" + s.unknown.slice(0, 20).map(x => "<li>Row " + x.row + ": " + esc(x.value) + "</li>").join("") + (s.unknown.length > 20 ? "<li>and " + (s.unknown.length - 20) + " more</li>" : "") + "</ul>"]);
+      if (s.dupes.length) parts.push(["warn", s.dupes.length + " delegate(s) appear more than once on " + esc(s.sheet) + ":<ul>" + s.dupes.slice(0, 20).map(d => "<li>" + esc(d.udn) + " on rows " + d.rows.join(" and ") + "</li>").join("") + "</ul>"]);
+      if (s.blank) parts.push(["warn", s.blank + " row(s) on " + esc(s.sheet) + " have data but no UDN (for example headings or subtotals the team added). They were kept as they are."]);
+    }
+    if (report.missing.length) parts.push(["warn", report.missing.length + " delegate(s) from the original list are not in the sorted file:<ul>" + report.missing.slice(0, 20).map(u => "<li>" + esc(u) + ": " + esc(B.key.records[u].map(fmt).join(" ")) + "</li>").join("") + (report.missing.length > 20 ? "<li>and " + (report.missing.length - 20) + " more</li>" : "") + "</ul>"]);
+    $("b-msgs").innerHTML = parts.map(([k, h]) => '<div class="msg ' + k + '">' + h + "</div>").join("");
+    const first = report.sheets.find(s => s.preview);
+    if (first) {
+      const { from, count } = first.restoredCols;
+      const keep = $("b-keep-udn").checked;
+      previewTable($("b-preview"), first.preview, c => (c >= from && c < from + count) ? "restored" : (keep && c === from + count ? "udn" : ""));
+    } else $("b-preview").innerHTML = "";
+    $("b-result").classList.remove("hidden");
+  });
+  $("b-dl").addEventListener("click", () => downloadWorkbook(B.outWb, baseName(B.sortedName).replace(/_ANONYMISED/i, "") + "_FINAL_" + stamp() + ".xlsx"));
+
+  // ---------- Clear ----------
+  $("clear-all").addEventListener("click", () => {
+    if (!confirm("Forget every file, key and password loaded in this tab?")) return;
+    A = {}; B = {};
+    document.querySelectorAll("input").forEach(i => { if (i.type === "checkbox") i.checked = false; else if (i.type !== "file") i.value = i.id === "a-prefix" ? "DEL" : (i.id === "a-header" ? 1 : ""); });
+    ["file-a-name", "file-key-name", "file-b-name", "a-cols", "a-preview", "b-preview", "a-pii-warn", "a-run-msg", "b-key-msg", "b-msgs"].forEach(id => $(id).innerHTML = "");
+    ["a-config", "a-pass", "a-result", "b-result"].forEach(id => $(id).classList.add("hidden"));
+    validateB();
+  });
+  window.addEventListener("beforeunload", e => { if (A.keyFile && !A.keySaved) { e.preventDefault(); e.returnValue = ""; } });
+  $("a-dl-key").addEventListener("click", () => { A.keySaved = true; });
+})();
+</script>
+</body>
+</html>
